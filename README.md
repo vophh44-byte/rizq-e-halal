@@ -1,25 +1,59 @@
 # Rizq e Halal
 
-A React + Vite starter storefront for the Rizq e Halal project.
+A React + Vite storefront for a halal essentials marketplace, currently in development.
+
+## Stack
+
+- React 19 + Vite
+- Supabase Auth and Postgres
+- Cloudflare for deployment (to be connected)
+
+## Supabase setup
+
+The dedicated Supabase project is in the India region.
+
+Set these build environment variables in your local `.env` file and in the Cloudflare deployment settings:
+
+```env
+VITE_SUPABASE_URL=https://hqcipiszqdvisescbghj.supabase.co
+VITE_SUPABASE_PUBLISHABLE_KEY=your_supabase_publishable_key
+```
+
+Use the project's **publishable** key only in the browser. Never place a Supabase secret or service-role key in this repository or any `VITE_*` variable.
+
+## Database
+
+The project currently has these tables in the `public` schema:
+
+- `categories`
+- `products`
+- `profiles`
+- `orders`
+- `order_items`
+
+Row Level Security is enabled on all five tables. Public visitors can read active categories and products. Signed-in customers can access only their own profile and order history. Order creation and product administration are intentionally not exposed to browser clients yet; those operations will be added through a secure server-side workflow.
+
+Initial categories are seeded. Product listings will be added after product details, prices, stock and suppliers are confirmed.
 
 ## Run locally
 
-1. Install Node.js (LTS).
-2. In this folder, run `npm install`.
-3. Run `npm run dev` and open the local URL shown in the terminal.
-4. Run `npm run build` to create the production build in `dist/`.
+```bash
+npm install
+npm run dev
+```
 
-## Current stage
+## Current status
 
-This is a front-end starter with sample products, category filters and a demo basket. It does not yet have real customer accounts, database storage, order processing, WhatsApp support or online payments. Sample products, prices and contact details must be reviewed before launch.
+- [x] Storefront foundation and responsive styling
+- [x] Interactive basket preview
+- [x] Supabase project and initial database schema
+- [x] Customer email/password sign-in and registration UI
+- [x] Product catalogue reads from Supabase
+- [ ] Add confirmed product inventory
+- [ ] Secure order creation and order management
+- [ ] Admin dashboard and admin authorization
+- [ ] WhatsApp contact and verified business details
+- [ ] Payment gateway integration and testing
+- [ ] Cloudflare deployment and production environment variables
 
-## Planned next steps
-
-- Create a dedicated Supabase project for Rizq e Halal.
-- Add authentication and database tables with Row Level Security.
-- Add product and order management for the admin.
-- Connect a verified WhatsApp contact.
-- Add a payment provider after business and merchant eligibility checks.
-- Deploy the site using Cloudflare.
-
-Never put a Supabase service-role or secret key in browser code or commit secrets to GitHub.
+This is a development build, not yet ready to accept real orders or payments. Product catalogue, delivery, payment and business details must be confirmed before launch.
