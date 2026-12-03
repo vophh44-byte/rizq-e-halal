@@ -101,7 +101,6 @@ export default function App() {
       } else {
         const { data, error } = await supabase.auth.signInWithPassword({ email, password })
         if (error) throw error
-        if (data.user) await supabase.from('profiles').upsert({ id: data.user.id })
         setAuthOpen(false)
         setAuthMessage('Welcome back.')
       }
