@@ -1,44 +1,121 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { isSupabaseConfigured, supabase } from './lib/supabase'
 
-const categories = ['All', 'Groceries', 'Dates & Dry Fruits', 'Pantry', 'Personal Care']
-
-const products = [
-  { id: 1, name: 'Ajwa Dates', category: 'Dates & Dry Fruits', detail: 'Premium dates · 500 g', price: 499, tag: 'Popular', symbol: '🌴' },
-  { id: 2, name: 'Raw Forest Honey', category: 'Pantry', detail: 'Pure honey · 250 g', price: 249, tag: 'Natural', symbol: '🍯' },
-  { id: 3, name: 'Premium Basmati Rice', category: 'Groceries', detail: 'Long grain · 1 kg', price: 159, tag: 'Daily essential', symbol: '🌾' },
-  { id: 4, name: 'Almonds', category: 'Dates & Dry Fruits', detail: 'Whole almonds · 250 g', price: 229, tag: 'Fresh pick', symbol: '🥜' },
-  { id: 5, name: 'Olive Oil', category: 'Pantry', detail: 'Extra virgin · 250 ml', price: 349, tag: 'Quality choice', symbol: '🫒' },
-  { id: 6, name: 'Miswak', category: 'Personal Care', detail: 'Natural oral care · Pack of 3', price: 99, tag: 'Traditional', symbol: '🌿' },
-]
-
-const money = (value) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(value)
+const money = (value) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(Number(value || 0))
 
 export default function App() {
+  const [categories, setCategories] = useState([])
+  const [products, setProducts] = useState([])
   const [category, setCategory] = useState('All')
   const [cart, setCart] = useState({})
   const [notice, setNotice] = useState('')
   const [basketOpen, setBasketOpen] = useState(false)
+  const [authOpen, setAuthOpen] = useState(false)
+  const [authMode, setAuthMode] = useState('signin')
+  const [authLoading, setAuthLoading] = useState(false)
+  const [authError, setAuthError] = useState('')
+  const [authMessage, setAuthMessage] = useState('')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [fullName, setFullName] = useState('')
+  const [user, setUser] = useState(null)
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    if (!supabase) {
+      setLoading(false)
+      return
+    }
+
+    let alive = true
+    async function loadStore() {
+      const [categoryResult, productResult, sessionResult] = await Promise.all([
+        supabase.from('categories').select('id,name,slug').eq('is_active', true).order('sort_order'),
+        supabase.from('products').select('id,name,slug,description,price,unit,image_url,stock_quantity,category_id,categories(name)').eq('is_active', true).order('created_at', { ascending: false }),
+        supabase.auth.getSession(),
+      ])
+      if (!alive) return
+      if (categoryResult.error) setNotice('Could not load categories: ' + categoryResult.error.message)
+      else setCategories(categoryResult.data || [])
+      if (productResult.error) setNotice('Could not load products: ' + productResult.error.message)
+      else setProducts(productResult.data || [])
+      setUser(sessionResult.data?.session?.user || null)
+      setLoading(false)
+    }
+    loadStore()
+
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUser(session?.user || null)
+    })
+    return () => {
+      alive = false
+      authListener.subscription.unsubscribe()
+    }
+  }, [])
 
   const visibleProducts = useMemo(
-    () => category === 'All' ? products : products.filter((product) => product.category === category),
-    [category],
+    () => category === 'All' ? products : products.filter((product) => product.category_id === category),
+    [category, products],
   )
-  const count = Object.values(cart).reduce((sum, quantity) => sum + quantity, 0)
-  const total = products.reduce((sum, product) => sum + product.price * (cart[product.id] || 0), 0)
   const cartProducts = products.filter((product) => cart[product.id])
+  const count = Object.values(cart).reduce((sum, quantity) => sum + quantity, 0)
+  const total = cartProducts.reduce((sum, product) => sum + Number(product.price) * (cart[product.id] || 0), 0)
 
   function addToCart(product) {
-    setCart((current) => ({ ...current, [product.id]: (current[product.id] || 0) + 1 }))
+    if (Number(product.stock_quantity) < 1) return
+    setCart((current) => ({ ...current, [product.id]: Math.min(Number(product.stock_quantity), (current[product.id] || 0) + 1) }))
     setNotice(product.name + ' added to your basket')
     window.setTimeout(() => setNotice(''), 2200)
   }
 
   function changeQuantity(id, amount) {
     setCart((current) => {
-      const next = { ...current, [id]: Math.max(0, (current[id] || 0) + amount) }
+      const product = products.find((item) => item.id === id)
+      const next = { ...current, [id]: Math.min(Number(product?.stock_quantity || 0), Math.max(0, (current[id] || 0) + amount)) }
       if (next[id] === 0) delete next[id]
       return next
     })
+  }
+
+  async function handleAuth(event) {
+    event.preventDefault()
+    if (!supabase) return
+    setAuthLoading(true)
+    setAuthError('')
+    setAuthMessage('')
+    try {
+      if (authMode === 'signup') {
+        const { data, error } = await supabase.auth.signUp({
+          email,
+          password,
+          options: { data: { full_name: fullName } },
+        })
+        if (error) throw error
+        if (data.session && data.user) {
+          await supabase.from('profiles').upsert({ id: data.user.id, full_name: fullName || null })
+          setAuthMessage('Your account has been created and you are signed in.')
+          setAuthOpen(false)
+        } else {
+          setAuthMessage('Account request received. Please check your email to confirm your address, then sign in.')
+        }
+      } else {
+        const { data, error } = await supabase.auth.signInWithPassword({ email, password })
+        if (error) throw error
+        if (data.user) await supabase.from('profiles').upsert({ id: data.user.id })
+        setAuthOpen(false)
+        setAuthMessage('Welcome back.')
+      }
+    } catch (error) {
+      setAuthError(error.message || 'Something went wrong. Please try again.')
+    } finally {
+      setAuthLoading(false)
+    }
+  }
+
+  async function signOut() {
+    const { error } = await supabase.auth.signOut()
+    if (error) setNotice(error.message)
+    else setNotice('You have signed out.')
   }
 
   return (
@@ -54,7 +131,10 @@ export default function App() {
           <a href="#promise">Our promise</a>
           <a href="#contact">Contact</a>
         </nav>
-        <button className="cart-pill" onClick={() => setBasketOpen(true)} aria-label={`Open basket with ${count} items`}>Basket <b>{count}</b></button>
+        <div className="header-actions">
+          {user ? <button className="account-pill" onClick={signOut}>{user.email} · Sign out</button> : <button className="account-pill" onClick={() => { setAuthMode('signin'); setAuthOpen(true) }}>Sign in</button>}
+          <button className="cart-pill" onClick={() => setBasketOpen(true)} aria-label={`Open basket with ${count} items`}>Basket <b>{count}</b></button>
+        </div>
       </header>
 
       <main>
@@ -84,25 +164,29 @@ export default function App() {
         <section className="shop-section wrap" id="shop">
           <div className="section-heading">
             <div><span className="eyebrow">THE COLLECTION</span><h2>Everyday goodness</h2></div>
-            <p>A small beginning, with quality at the centre of every choice.</p>
+            <p>Products and availability will be managed from the store database.</p>
           </div>
           <div className="filters" aria-label="Filter products">
-            {categories.map((item) => <button key={item} className={category === item ? 'filter active' : 'filter'} onClick={() => setCategory(item)}>{item}</button>)}
+            <button className={category === 'All' ? 'filter active' : 'filter'} onClick={() => setCategory('All')}>All</button>
+            {categories.map((item) => <button key={item.id} className={category === item.id ? 'filter active' : 'filter'} onClick={() => setCategory(item.id)}>{item.name}</button>)}
           </div>
-          <div className="product-grid">
-            {visibleProducts.map((product) => (
-              <article className="product-card" key={product.id}>
-                <div className="product-art"><span className="product-tag">{product.tag}</span><span className="product-symbol">{product.symbol}</span></div>
-                <div className="product-info">
-                  <span className="product-category">{product.category}</span>
-                  <h3>{product.name}</h3>
-                  <p>{product.detail}</p>
-                  <div className="product-bottom"><strong>{money(product.price)}</strong><button onClick={() => addToCart(product)} aria-label={'Add ' + product.name + ' to basket'}>＋</button></div>
-                </div>
-              </article>
-            ))}
-          </div>
-          <p className="demo-note">Demo catalogue · Product names, prices and availability are sample content and will be confirmed before launch.</p>
+          {loading ? <p className="catalogue-message">Loading the collection…</p> : !isSupabaseConfigured ? <div className="catalogue-message"><strong>Store connection is not configured yet.</strong><span>We are connecting the secure product catalogue.</span></div> : visibleProducts.length === 0 ? <div className="catalogue-message"><strong>Our first collection is being prepared.</strong><span>New products will appear here as soon as the store team adds them.</span></div> : (
+            <div className="product-grid">
+              {visibleProducts.map((product) => (
+                <article className="product-card" key={product.id}>
+                  <div className="product-art">{product.image_url ? <img src={product.image_url} alt={product.name} /> : <span className="product-symbol">✦</span>}</div>
+                  <div className="product-info">
+                    <span className="product-category">{product.categories?.name || 'Rizq e Halal'}</span>
+                    <h3>{product.name}</h3>
+                    <p>{product.description || product.unit}</p>
+                    <div className="product-bottom"><strong>{money(product.price)}</strong><button disabled={Number(product.stock_quantity) < 1} onClick={() => addToCart(product)} aria-label={'Add ' + product.name + ' to basket'}>{Number(product.stock_quantity) < 1 ? '—' : '＋'}</button></div>
+                    {Number(product.stock_quantity) < 1 && <small className="stock-note">Currently unavailable</small>}
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+          <p className="demo-note">Only products confirmed by the store team will be listed for sale.</p>
         </section>
 
         <section className="promise" id="promise">
@@ -114,8 +198,8 @@ export default function App() {
         </section>
 
         <section className="contact-section wrap" id="contact">
-          <div><span className="eyebrow">LET'S CONNECT</span><h2>We're just a message away.</h2><p>Have a question about a product or an order? Our contact channels will be added before launch.</p></div>
-          <a className="outline-button" href="mailto:hello@rizqehalal.example">Contact us <span>↗</span></a>
+          <div><span className="eyebrow">LET'S CONNECT</span><h2>We're just a message away.</h2><p>Our verified contact and WhatsApp details will be added before launch.</p></div>
+          <button className="outline-button" onClick={() => setNotice('Contact details will be published once the business contact number is confirmed.')}>Contact us <span>↗</span></button>
         </section>
       </main>
 
@@ -128,14 +212,29 @@ export default function App() {
           <div className="drawer-heading"><div><span className="eyebrow">YOUR SELECTION</span><h2 id="basket-title">Your basket</h2></div><button className="drawer-close" onClick={() => setBasketOpen(false)} aria-label="Close basket">×</button></div>
           {cartProducts.length === 0 ? <p className="empty-basket">Your basket is empty. Explore the collection to add something you love.</p> : <>
             <div className="basket-lines">{cartProducts.map((product) => <div className="basket-line" key={product.id}>
-              <span className="basket-line-symbol">{product.symbol}</span>
+              <span className="basket-line-symbol">✦</span>
               <div className="basket-line-info"><strong>{product.name}</strong><small>{money(product.price)} each</small><div className="quantity-controls"><button onClick={() => changeQuantity(product.id, -1)} aria-label={`Remove one ${product.name}`}>−</button><span>{cart[product.id]}</span><button onClick={() => changeQuantity(product.id, 1)} aria-label={`Add one ${product.name}`}>＋</button></div></div>
-              <strong className="line-total">{money(product.price * cart[product.id])}</strong>
+              <strong className="line-total">{money(Number(product.price) * cart[product.id])}</strong>
             </div>)}</div>
             <div className="basket-total"><span>Estimated subtotal</span><strong>{money(total)}</strong></div>
-            <p className="checkout-note">This is a preview basket. Secure checkout, delivery charges and payment will be connected after the database and payment provider are configured.</p>
-            <button className="checkout-button" onClick={() => setNotice('Online checkout is not enabled yet. We are setting up secure orders first.')}>Continue to checkout</button>
+            <p className="checkout-note">Secure checkout, delivery charges and payment will be enabled after the order service is connected.</p>
+            <button className="checkout-button" onClick={() => { setBasketOpen(false); setNotice(user ? 'Online checkout is being prepared. No order or payment has been placed.' : 'Please sign in before checkout is enabled.'); if (!user) setAuthOpen(true) }}>Continue to checkout</button>
           </>}
+        </section>
+      </div>}
+
+      {authOpen && <div className="drawer-backdrop auth-backdrop" onClick={() => setAuthOpen(false)}>
+        <section className="basket-drawer auth-drawer" role="dialog" aria-modal="true" aria-labelledby="auth-title" onClick={(event) => event.stopPropagation()}>
+          <div className="drawer-heading"><div><span className="eyebrow">YOUR ACCOUNT</span><h2 id="auth-title">{authMode === 'signin' ? 'Welcome back' : 'Create account'}</h2></div><button className="drawer-close" onClick={() => setAuthOpen(false)} aria-label="Close sign in">×</button></div>
+          <form className="auth-form" onSubmit={handleAuth}>
+            {authMode === 'signup' && <label>Full name<input value={fullName} onChange={(event) => setFullName(event.target.value)} autoComplete="name" required /></label>}
+            <label>Email address<input type="email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" required /></label>
+            <label>Password<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete={authMode === 'signin' ? 'current-password' : 'new-password'} minLength={8} required /></label>
+            {authError && <p className="auth-error">{authError}</p>}
+            {authMessage && <p className="auth-message">{authMessage}</p>}
+            <button className="checkout-button" type="submit" disabled={authLoading}>{authLoading ? 'Please wait…' : authMode === 'signin' ? 'Sign in' : 'Create account'}</button>
+          </form>
+          <p className="auth-switch">{authMode === 'signin' ? "New to Rizq e Halal?" : 'Already have an account?'} <button onClick={() => { setAuthMode(authMode === 'signin' ? 'signup' : 'signin'); setAuthError(''); setAuthMessage('') }}>{authMode === 'signin' ? 'Create an account' : 'Sign in'}</button></p>
         </section>
       </div>}
       {notice && <div className="toast" role="status">{notice}</div>}
