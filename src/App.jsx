@@ -17,6 +17,7 @@ export default function App() {
   const [category, setCategory] = useState('All')
   const [cart, setCart] = useState({})
   const [notice, setNotice] = useState('')
+  const [basketOpen, setBasketOpen] = useState(false)
 
   const visibleProducts = useMemo(
     () => category === 'All' ? products : products.filter((product) => product.category === category),
@@ -24,11 +25,20 @@ export default function App() {
   )
   const count = Object.values(cart).reduce((sum, quantity) => sum + quantity, 0)
   const total = products.reduce((sum, product) => sum + product.price * (cart[product.id] || 0), 0)
+  const cartProducts = products.filter((product) => cart[product.id])
 
   function addToCart(product) {
     setCart((current) => ({ ...current, [product.id]: (current[product.id] || 0) + 1 }))
     setNotice(product.name + ' added to your basket')
     window.setTimeout(() => setNotice(''), 2200)
+  }
+
+  function changeQuantity(id, amount) {
+    setCart((current) => {
+      const next = { ...current, [id]: Math.max(0, (current[id] || 0) + amount) }
+      if (next[id] === 0) delete next[id]
+      return next
+    })
   }
 
   return (
@@ -44,7 +54,7 @@ export default function App() {
           <a href="#promise">Our promise</a>
           <a href="#contact">Contact</a>
         </nav>
-        <div className="cart-pill" aria-live="polite">Basket <b>{count}</b></div>
+        <button className="cart-pill" onClick={() => setBasketOpen(true)} aria-label={`Open basket with ${count} items`}>Basket <b>{count}</b></button>
       </header>
 
       <main>
@@ -104,14 +114,30 @@ export default function App() {
         </section>
 
         <section className="contact-section wrap" id="contact">
-          <div><span className="eyebrow">LET'S CONNECT</span><h2>We're just a message away.</h2><p>Have a question about a product or an order? Get in touch with our team.</p></div>
+          <div><span className="eyebrow">LET'S CONNECT</span><h2>We're just a message away.</h2><p>Have a question about a product or an order? Our contact channels will be added before launch.</p></div>
           <a className="outline-button" href="mailto:hello@rizqehalal.example">Contact us <span>↗</span></a>
         </section>
       </main>
 
       <footer className="footer"><div className="wrap footer-inner"><a className="brand footer-brand" href="#"><span className="brand-mark">ر</span><span><strong>Rizq e Halal</strong><small>GOODNESS IN EVERY CHOICE</small></span></a><span>© {new Date().getFullYear()} Rizq e Halal. Built with care.</span></div></footer>
 
-      {count > 0 && <aside className="basket-summary" aria-live="polite"><span>{count} item{count === 1 ? '' : 's'} · <strong>{money(total)}</strong></span><button onClick={() => setNotice('Checkout will be enabled after secure ordering and payment are connected.')}>View basket</button></aside>}
+      {count > 0 && <aside className="basket-summary" aria-live="polite"><span>{count} item{count === 1 ? '' : 's'} · <strong>{money(total)}</strong></span><button onClick={() => setBasketOpen(true)}>View basket</button></aside>}
+
+      {basketOpen && <div className="drawer-backdrop" onClick={() => setBasketOpen(false)}>
+        <section className="basket-drawer" role="dialog" aria-modal="true" aria-labelledby="basket-title" onClick={(event) => event.stopPropagation()}>
+          <div className="drawer-heading"><div><span className="eyebrow">YOUR SELECTION</span><h2 id="basket-title">Your basket</h2></div><button className="drawer-close" onClick={() => setBasketOpen(false)} aria-label="Close basket">×</button></div>
+          {cartProducts.length === 0 ? <p className="empty-basket">Your basket is empty. Explore the collection to add something you love.</p> : <>
+            <div className="basket-lines">{cartProducts.map((product) => <div className="basket-line" key={product.id}>
+              <span className="basket-line-symbol">{product.symbol}</span>
+              <div className="basket-line-info"><strong>{product.name}</strong><small>{money(product.price)} each</small><div className="quantity-controls"><button onClick={() => changeQuantity(product.id, -1)} aria-label={`Remove one ${product.name}`}>−</button><span>{cart[product.id]}</span><button onClick={() => changeQuantity(product.id, 1)} aria-label={`Add one ${product.name}`}>＋</button></div></div>
+              <strong className="line-total">{money(product.price * cart[product.id])}</strong>
+            </div>)}</div>
+            <div className="basket-total"><span>Estimated subtotal</span><strong>{money(total)}</strong></div>
+            <p className="checkout-note">This is a preview basket. Secure checkout, delivery charges and payment will be connected after the database and payment provider are configured.</p>
+            <button className="checkout-button" onClick={() => setNotice('Online checkout is not enabled yet. We are setting up secure orders first.')}>Continue to checkout</button>
+          </>}
+        </section>
+      </div>}
       {notice && <div className="toast" role="status">{notice}</div>}
     </div>
   )
