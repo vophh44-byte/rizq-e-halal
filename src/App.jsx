@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { isSupabaseConfigured, supabase } from './lib/supabase'
+import AdminPanel from './AdminPanel'
 
 const money = (value) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(Number(value || 0))
 
@@ -24,6 +25,7 @@ export default function App() {
   const [password, setPassword] = useState('')
   const [fullName, setFullName] = useState('')
   const [user, setUser] = useState(null)
+  const [profileRole, setProfileRole] = useState('customer')
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -57,6 +59,13 @@ export default function App() {
       authListener.subscription.unsubscribe()
     }
   }, [])
+
+  useEffect(() => {
+    let active = true
+    if (!user || !supabase) { setProfileRole('customer'); return }
+    supabase.from('profiles').select('role').eq('id', user.id).maybeSingle().then(({ data }) => { if (active) setProfileRole(data?.role || 'customer') })
+    return () => { active = false }
+  }, [user])
 
   const visibleProducts = useMemo(
     () => category === 'All' ? products : products.filter((product) => product.category_id === category),
@@ -164,6 +173,7 @@ export default function App() {
           <a href="#shop">Shop</a>
           <a href="#promise">Our promise</a>
           <a href="#contact">Contact</a>
+          {profileRole === 'admin' && <a href="#admin">Admin</a>}
         </nav>
         <div className="header-actions">
           {user ? <button className="account-pill" onClick={signOut}>{user.email} · Sign out</button> : <button className="account-pill" onClick={() => { setAuthMode('signin'); setAuthOpen(true) }}>Sign in</button>}
@@ -236,6 +246,8 @@ export default function App() {
           <button className="outline-button" onClick={() => setNotice('Contact details will be published once the business contact number is confirmed.')}>Contact us <span>↗</span></button>
         </section>
       </main>
+
+      {profileRole === 'admin' && <AdminPanel />}
 
       <footer className="footer"><div className="wrap footer-inner"><a className="brand footer-brand" href="#"><span className="brand-mark">ر</span><span><strong>Rizq e Halal</strong><small>GOODNESS IN EVERY CHOICE</small></span></a><span>© {new Date().getFullYear()} Rizq e Halal. Built with care.</span></div></footer>
 
