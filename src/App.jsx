@@ -26,6 +26,10 @@ export default function App() {
   const [fullName, setFullName] = useState('')
   const [user, setUser] = useState(null)
   const [profileRole, setProfileRole] = useState('customer')
+  const [ordersOpen, setOrdersOpen] = useState(false)
+  const [myOrders, setMyOrders] = useState([])
+  const [ordersLoading, setOrdersLoading] = useState(false)
+  const [ordersError, setOrdersError] = useState('')
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -155,6 +159,18 @@ export default function App() {
     }
   }
 
+  async function openMyOrders() {
+    setOrdersOpen(true)
+    setOrdersLoading(true)
+    setOrdersError('')
+    const { data, error } = await supabase.from('orders')
+      .select('id,order_number,total,status,payment_status,created_at,order_items(product_name,quantity,line_total)')
+      .order('created_at', { ascending: false })
+    if (error) setOrdersError(error.message)
+    else setMyOrders(data || [])
+    setOrdersLoading(false)
+  }
+
   async function signOut() {
     const { error } = await supabase.auth.signOut()
     if (error) setNotice(error.message)
@@ -176,7 +192,7 @@ export default function App() {
           {profileRole === 'admin' && <a href="#admin">Admin</a>}
         </nav>
         <div className="header-actions">
-          {user ? <button className="account-pill" onClick={signOut}>{user.email} · Sign out</button> : <button className="account-pill" onClick={() => { setAuthMode('signin'); setAuthOpen(true) }}>Sign in</button>}
+          {user ? <><button className="account-pill" onClick={openMyOrders}>My orders</button><button className="account-pill" onClick={signOut}>Sign out</button></> : <button className="account-pill" onClick={() => { setAuthMode('signin'); setAuthOpen(true) }}>Sign in</button>}
           <button className="cart-pill" onClick={() => setBasketOpen(true)} aria-label={`Open basket with ${count} items`}>Basket <b>{count}</b></button>
         </div>
       </header>
@@ -252,6 +268,20 @@ export default function App() {
       <footer className="footer"><div className="wrap footer-inner"><a className="brand footer-brand" href="#"><span className="brand-mark">ر</span><span><strong>Rizq e Halal</strong><small>GOODNESS IN EVERY CHOICE</small></span></a><span>© {new Date().getFullYear()} Rizq e Halal. Built with care.</span></div></footer>
 
       {count > 0 && <aside className="basket-summary" aria-live="polite"><span>{count} item{count === 1 ? '' : 's'} · <strong>{money(total)}</strong></span><button onClick={() => setBasketOpen(true)}>View basket</button></aside>}
+
+      {ordersOpen && <div className="drawer-backdrop" onClick={() => setOrdersOpen(false)}>
+        <section className="basket-drawer orders-drawer" role="dialog" aria-modal="true" aria-labelledby="orders-title" onClick={(event) => event.stopPropagation()}>
+          <div className="drawer-heading"><div><span className="eyebrow">YOUR ACCOUNT</span><h2 id="orders-title">My orders</h2></div><button className="drawer-close" onClick={() => setOrdersOpen(false)} aria-label="Close orders">×</button></div>
+          {ordersLoading ? <p className="empty-basket">Loading your orders…</p> : ordersError ? <p className="auth-error">{ordersError}</p> : myOrders.length === 0 ? <p className="empty-basket">You have not placed an order yet.</p> : <div className="my-orders-list">
+            {myOrders.map(order => <article className="my-order-card" key={order.id}>
+              <div className="my-order-top"><strong>{order.order_number}</strong><span className="order-status">{order.status}</span></div>
+              <small>{new Date(order.created_at).toLocaleString('en-IN')}</small>
+              {(order.order_items || []).map((item,index) => <div className="my-order-item" key={index}><span>{item.product_name} × {item.quantity}</span><strong>{money(item.line_total)}</strong></div>)}
+              <div className="my-order-total"><span>Total · {order.payment_status}</span><strong>{money(order.total)}</strong></div>
+            </article>)}
+          </div>}
+        </section>
+      </div>}
 
       {basketOpen && <div className="drawer-backdrop" onClick={() => setBasketOpen(false)}>
         <section className="basket-drawer" role="dialog" aria-modal="true" aria-labelledby="basket-title" onClick={(event) => event.stopPropagation()}>
