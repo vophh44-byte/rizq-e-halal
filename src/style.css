@@ -63,3 +63,16 @@ button{font-family:inherit}.cart-pill{cursor:pointer;background:transparent;colo
 .admin-footnote{margin-top:8px}
 @media(max-width:800px){.admin-grid{grid-template-columns:1fr}.admin-stats{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:520px){.admin-heading{align-items:flex-start;flex-direction:column}.admin-heading h2{font-size:34px}.admin-card{padding:15px}.admin-form-row{flex-direction:column}}
+
+
+/* Customer order history */
+.my-orders-list{display:flex;flex-direction:column;gap:14px;padding-top:8px}
+.my-order-card{border:1px solid #e4e8df;padding:16px;background:#fff}
+.my-order-top,.my-order-item,.my-order-total{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.my-order-top strong{font-size:12px;color:#244735}
+.my-order-top .order-status{font-size:9px;text-transform:capitalize;color:#315d43;background:#eef3eb;padding:6px 8px}
+.my-order-card>small{display:block;color:#879087;font-size:9px;margin:8px 0 12px}
+.my-order-item{font-size:10px;color:#657365;padding:7px 0;border-top:1px solid #edf0e9}
+.my-order-item strong{color:#244735}
+.my-order-total{border-top:1px solid #e5e9e1;padding-top:12px;margin-top:7px;font-size:10px;color:#657365}
+.my-order-total strong{color:#244735;font-size:13px}
