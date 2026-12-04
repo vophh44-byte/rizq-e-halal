@@ -10,6 +10,11 @@ export default function App() {
   const [cart, setCart] = useState({})
   const [notice, setNotice] = useState('')
   const [basketOpen, setBasketOpen] = useState(false)
+  const [checkoutOpen, setCheckoutOpen] = useState(false)
+  const [orderBusy, setOrderBusy] = useState(false)
+  const [orderError, setOrderError] = useState('')
+  const [orderConfirmation, setOrderConfirmation] = useState(null)
+  const [shipping, setShipping] = useState({ full_name: '', phone: '', address_line: '', city: 'Bengaluru', postal_code: '' })
   const [authOpen, setAuthOpen] = useState(false)
   const [authMode, setAuthMode] = useState('signin')
   const [authLoading, setAuthLoading] = useState(false)
@@ -111,6 +116,36 @@ export default function App() {
     }
   }
 
+  async function handlePlaceOrder(event) {
+    event.preventDefault()
+    if (!supabase || !user) {
+      setAuthOpen(true)
+      return
+    }
+    if (!cartProducts.length) return
+    setOrderBusy(true)
+    setOrderError('')
+    try {
+      const items = cartProducts.map((product) => ({ product_id: product.id, quantity: cart[product.id] }))
+      const { data, error } = await supabase.rpc('place_order', {
+        p_items: items,
+        p_shipping_address: shipping,
+      })
+      if (error) throw error
+      setOrderConfirmation(data)
+      setCart({})
+      setCheckoutOpen(false)
+      const { data: refreshed } = await supabase.from('products')
+        .select('id,name,slug,description,price,unit,image_url,stock_quantity,category_id,categories(name)')
+        .eq('is_active', true).order('created_at', { ascending: false })
+      if (refreshed) setProducts(refreshed)
+    } catch (error) {
+      setOrderError(error.message || 'We could not place your order. Please try again.')
+    } finally {
+      setOrderBusy(false)
+    }
+  }
+
   async function signOut() {
     const { error } = await supabase.auth.signOut()
     if (error) setNotice(error.message)
@@ -209,15 +244,36 @@ export default function App() {
       {basketOpen && <div className="drawer-backdrop" onClick={() => setBasketOpen(false)}>
         <section className="basket-drawer" role="dialog" aria-modal="true" aria-labelledby="basket-title" onClick={(event) => event.stopPropagation()}>
           <div className="drawer-heading"><div><span className="eyebrow">YOUR SELECTION</span><h2 id="basket-title">Your basket</h2></div><button className="drawer-close" onClick={() => setBasketOpen(false)} aria-label="Close basket">×</button></div>
-          {cartProducts.length === 0 ? <p className="empty-basket">Your basket is empty. Explore the collection to add something you love.</p> : <>
+          {orderConfirmation ? <div className="order-success">
+            <span className="success-mark">✓</span>
+            <h3>Order received</h3>
+            <p>Your order has been saved. The store team can now review it.</p>
+            <div className="order-reference"><small>ORDER NUMBER</small><strong>{orderConfirmation.order_number}</strong></div>
+            <div className="basket-total"><span>Order total</span><strong>{money(orderConfirmation.total)}</strong></div>
+            <p className="checkout-note">Payment is not collected online yet. Your order is pending confirmation.</p>
+            <button className="checkout-button" onClick={() => { setOrderConfirmation(null); setBasketOpen(false) }}>Continue shopping</button>
+          </div> : checkoutOpen ? <>
+            <form className="auth-form checkout-form" onSubmit={handlePlaceOrder}>
+              <p className="checkout-note">Delivery details for your order. Online payment is not enabled; this creates a pending order only.</p>
+              <label>Full name<input value={shipping.full_name} onChange={(e) => setShipping({...shipping, full_name:e.target.value})} required autoComplete="name" /></label>
+              <label>Phone number<input value={shipping.phone} onChange={(e) => setShipping({...shipping, phone:e.target.value})} required inputMode="tel" autoComplete="tel" /></label>
+              <label>Delivery address<input value={shipping.address_line} onChange={(e) => setShipping({...shipping, address_line:e.target.value})} required autoComplete="street-address" /></label>
+              <label>City<input value={shipping.city} onChange={(e) => setShipping({...shipping, city:e.target.value})} required /></label>
+              <label>PIN code<input value={shipping.postal_code} onChange={(e) => setShipping({...shipping, postal_code:e.target.value})} required inputMode="numeric" autoComplete="postal-code" /></label>
+              {orderError && <p className="auth-error">{orderError}</p>}
+              <div className="basket-total"><span>Estimated total</span><strong>{money(total)}</strong></div>
+              <button className="checkout-button" type="submit" disabled={orderBusy}>{orderBusy ? 'Placing order…' : 'Place order'}</button>
+              <button className="back-to-basket" type="button" onClick={() => {setCheckoutOpen(false);setOrderError('')}}>Back to basket</button>
+            </form>
+          </> : cartProducts.length === 0 ? <p className="empty-basket">Your basket is empty. Explore the collection to add something you love.</p> : <>
             <div className="basket-lines">{cartProducts.map((product) => <div className="basket-line" key={product.id}>
               <span className="basket-line-symbol">✦</span>
               <div className="basket-line-info"><strong>{product.name}</strong><small>{money(product.price)} each</small><div className="quantity-controls"><button onClick={() => changeQuantity(product.id, -1)} aria-label={`Remove one ${product.name}`}>−</button><span>{cart[product.id]}</span><button onClick={() => changeQuantity(product.id, 1)} aria-label={`Add one ${product.name}`}>＋</button></div></div>
               <strong className="line-total">{money(Number(product.price) * cart[product.id])}</strong>
             </div>)}</div>
             <div className="basket-total"><span>Estimated subtotal</span><strong>{money(total)}</strong></div>
-            <p className="checkout-note">Secure checkout, delivery charges and payment will be enabled after the order service is connected.</p>
-            <button className="checkout-button" onClick={() => { setBasketOpen(false); setNotice(user ? 'Online checkout is being prepared. No order or payment has been placed.' : 'Please sign in before checkout is enabled.'); if (!user) setAuthOpen(true) }}>Continue to checkout</button>
+            <p className="checkout-note">Delivery fee will be confirmed by the store team. Payment is not collected online yet.</p>
+            <button className="checkout-button" onClick={() => { if (!user) { setBasketOpen(false); setAuthOpen(true); setAuthMode('signin') } else { setCheckoutOpen(true); setOrderError('') } }}>Continue to checkout</button>
           </>}
         </section>
       </div>}
