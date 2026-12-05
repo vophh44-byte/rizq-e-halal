@@ -308,7 +308,9 @@ export default function App() {
               <label>City<input value={shipping.city} onChange={(e) => setShipping({...shipping, city:e.target.value})} required /></label>
               <label>PIN code<input value={shipping.postal_code} onChange={(e) => setShipping({...shipping, postal_code:e.target.value})} required inputMode="numeric" autoComplete="postal-code" /></label>
               {orderError && <p className="auth-error">{orderError}</p>}
-              <div className="basket-total"><span>Estimated total</span><strong>{money(total)}</strong></div>
+              <div className="basket-total"><span>Items subtotal</span><strong>{money(total)}</strong></div>
+              <div className="basket-total"><span>Delivery fee</span><strong>{money(deliverySettings.delivery_fee)}</strong></div>
+              <div className="basket-total"><span>Estimated total</span><strong>{money(estimatedGrandTotal)}</strong></div>
               <button className="checkout-button" type="submit" disabled={orderBusy}>{orderBusy ? 'Placing order…' : 'Place order'}</button>
               <button className="back-to-basket" type="button" onClick={() => {setCheckoutOpen(false);setOrderError('')}}>Back to basket</button>
             </form>
