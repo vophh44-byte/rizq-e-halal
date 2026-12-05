@@ -76,3 +76,12 @@ button{font-family:inherit}.cart-pill{cursor:pointer;background:transparent;colo
 .my-order-item strong{color:#244735}
 .my-order-total{border-top:1px solid #e5e9e1;padding-top:12px;margin-top:7px;font-size:10px;color:#657365}
 .my-order-total strong{color:#244735;font-size:13px}
+
+
+/* Catalogue search */
+.catalogue-tools{display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}
+.catalogue-tools .filters{margin:34px 0 25px}
+.catalog-search{display:flex;align-items:center;gap:10px;margin:34px 0 25px;font-size:10px;color:#788378}
+.catalog-search input{width:min(260px,65vw);border:1px solid #dfe4d9;background:#fff;padding:11px 13px;font:inherit;font-size:11px;color:#243e30;outline:none}
+.catalog-search input:focus{border-color:#7e9a7e}
+@media(max-width:700px){.catalogue-tools{align-items:stretch;gap:0}.catalogue-tools .filters{margin:24px 0 10px}.catalog-search{margin:10px 0 20px;justify-content:space-between}.catalog-search input{flex:1;min-width:0}}
