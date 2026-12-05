@@ -26,6 +26,7 @@ export default function App() {
   const [fullName, setFullName] = useState('')
   const [user, setUser] = useState(null)
   const [profileRole, setProfileRole] = useState('customer')
+  const [deliverySettings, setDeliverySettings] = useState({ delivery_enabled: false, delivery_fee: 0, minimum_order_amount: 0, delivery_note: 'Delivery availability and charges are confirmed by the store team.' })
   const [ordersOpen, setOrdersOpen] = useState(false)
   const [myOrders, setMyOrders] = useState([])
   const [ordersLoading, setOrdersLoading] = useState(false)
@@ -40,16 +41,18 @@ export default function App() {
 
     let alive = true
     async function loadStore() {
-      const [categoryResult, productResult, sessionResult] = await Promise.all([
+      const [categoryResult, productResult, sessionResult, deliveryResult] = await Promise.all([
         supabase.from('categories').select('id,name,slug').eq('is_active', true).order('sort_order'),
         supabase.from('products').select('id,name,slug,description,price,unit,image_url,stock_quantity,category_id,categories(name)').eq('is_active', true).order('created_at', { ascending: false }),
         supabase.auth.getSession(),
+        supabase.from('store_settings').select('delivery_enabled,delivery_fee,minimum_order_amount,delivery_note').eq('id', true).maybeSingle(),
       ])
       if (!alive) return
       if (categoryResult.error) setNotice('Could not load categories: ' + categoryResult.error.message)
       else setCategories(categoryResult.data || [])
       if (productResult.error) setNotice('Could not load products: ' + productResult.error.message)
       else setProducts(productResult.data || [])
+      if (deliveryResult.data) setDeliverySettings({ ...deliveryResult.data, delivery_fee: Number(deliveryResult.data.delivery_fee), minimum_order_amount: Number(deliveryResult.data.minimum_order_amount) })
       setUser(sessionResult.data?.session?.user || null)
       setLoading(false)
     }
@@ -78,6 +81,8 @@ export default function App() {
   const cartProducts = products.filter((product) => cart[product.id])
   const count = Object.values(cart).reduce((sum, quantity) => sum + quantity, 0)
   const total = cartProducts.reduce((sum, product) => sum + Number(product.price) * (cart[product.id] || 0), 0)
+  const estimatedGrandTotal = total + (deliverySettings.delivery_enabled ? deliverySettings.delivery_fee : 0)
+  const belowMinimum = total < deliverySettings.minimum_order_amount
 
   function addToCart(product) {
     if (Number(product.stock_quantity) < 1) return
@@ -314,8 +319,11 @@ export default function App() {
               <strong className="line-total">{money(Number(product.price) * cart[product.id])}</strong>
             </div>)}</div>
             <div className="basket-total"><span>Estimated subtotal</span><strong>{money(total)}</strong></div>
-            <p className="checkout-note">Delivery fee will be confirmed by the store team. Payment is not collected online yet.</p>
-            <button className="checkout-button" onClick={() => { if (!user) { setBasketOpen(false); setAuthOpen(true); setAuthMode('signin') } else { setCheckoutOpen(true); setOrderError('') } }}>Continue to checkout</button>
+            <p className="checkout-note">{deliverySettings.delivery_note} Online payment is not collected yet.</p>
+            <div className="basket-total"><span>Delivery fee</span><strong>{deliverySettings.delivery_enabled ? money(deliverySettings.delivery_fee) : 'Not available'}</strong></div>
+            {deliverySettings.minimum_order_amount > 0 && <p className="checkout-note">Minimum order: {money(deliverySettings.minimum_order_amount)}{belowMinimum ? ' · Add ' + money(deliverySettings.minimum_order_amount - total) + ' more to continue.' : ''}</p>}
+            <div className="basket-total"><span>Estimated total</span><strong>{deliverySettings.delivery_enabled ? money(estimatedGrandTotal) : money(total)}</strong></div>
+            <button className="checkout-button" disabled={!deliverySettings.delivery_enabled || belowMinimum} onClick={() => { if (!user) { setBasketOpen(false); setAuthOpen(true); setAuthMode('signin') } else { setCheckoutOpen(true); setOrderError('') } }}>{!deliverySettings.delivery_enabled ? 'Ordering currently paused' : belowMinimum ? 'Minimum order not reached' : 'Continue to checkout'}</button>
           </>}
         </section>
       </div>}
