@@ -8,6 +8,7 @@ export default function App() {
   const [categories, setCategories] = useState([])
   const [products, setProducts] = useState([])
   const [category, setCategory] = useState('All')
+  const [searchTerm, setSearchTerm] = useState('')
   const [cart, setCart] = useState({})
   const [notice, setNotice] = useState('')
   const [basketOpen, setBasketOpen] = useState(false)
@@ -74,10 +75,14 @@ export default function App() {
     return () => { active = false }
   }, [user])
 
-  const visibleProducts = useMemo(
-    () => category === 'All' ? products : products.filter((product) => product.category_id === category),
-    [category, products],
-  )
+  const visibleProducts = useMemo(() => {
+    const query = searchTerm.trim().toLocaleLowerCase()
+    return products.filter((product) => {
+      const matchesCategory = category === 'All' || product.category_id === category
+      const matchesSearch = !query || [product.name, product.description, product.categories?.name].some((value) => String(value || '').toLocaleLowerCase().includes(query))
+      return matchesCategory && matchesSearch
+    })
+  }, [category, products, searchTerm])
   const cartProducts = products.filter((product) => cart[product.id])
   const count = Object.values(cart).reduce((sum, quantity) => sum + quantity, 0)
   const total = cartProducts.reduce((sum, product) => sum + Number(product.price) * (cart[product.id] || 0), 0)
@@ -231,9 +236,12 @@ export default function App() {
             <div><span className="eyebrow">THE COLLECTION</span><h2>Everyday goodness</h2></div>
             <p>Products and availability will be managed from the store database.</p>
           </div>
-          <div className="filters" aria-label="Filter products">
-            <button className={category === 'All' ? 'filter active' : 'filter'} onClick={() => setCategory('All')}>All</button>
-            {categories.map((item) => <button key={item.id} className={category === item.id ? 'filter active' : 'filter'} onClick={() => setCategory(item.id)}>{item.name}</button>)}
+          <div className="catalogue-tools">
+            <div className="filters" aria-label="Filter products">
+              <button className={category === 'All' ? 'filter active' : 'filter'} onClick={() => setCategory('All')}>All</button>
+              {categories.map((item) => <button key={item.id} className={category === item.id ? 'filter active' : 'filter'} onClick={() => setCategory(item.id)}>{item.name}</button>)}
+            </div>
+            <label className="catalog-search"><span>Search products</span><input type="search" value={searchTerm} onChange={(event) => setSearchTerm(event.target.value)} placeholder="Search dates, groceries…" aria-label="Search products by name or description" /></label>
           </div>
           {loading ? <p className="catalogue-message">Loading the collection…</p> : !isSupabaseConfigured ? <div className="catalogue-message"><strong>Store connection is not configured yet.</strong><span>We are connecting the secure product catalogue.</span></div> : visibleProducts.length === 0 ? <div className="catalogue-message"><strong>Our first collection is being prepared.</strong><span>New products will appear here as soon as the store team adds them.</span></div> : (
             <div className="product-grid">
