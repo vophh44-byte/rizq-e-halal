@@ -11,6 +11,7 @@ export default function AdminPanel() {
   const [loading, setLoading] = useState(true)
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState('')
+  const [imageFile, setImageFile] = useState(null)
   const [form, setForm] = useState({ name: '', price: '', unit: 'piece', stock_quantity: '0', category_id: '', description: '' })
   const [delivery, setDelivery] = useState({ delivery_enabled: false, delivery_fee: '0', minimum_order_amount: '0', delivery_note: 'Delivery availability and charges are confirmed by the store team.' })
 
@@ -71,14 +72,32 @@ export default function AdminPanel() {
     setBusy('product')
     setMessage('')
     const slug = form.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+    let imageUrl = null
+    if (imageFile) {
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(imageFile.type) || imageFile.size > 5 * 1024 * 1024) {
+        setMessage('Choose a JPG, PNG or WebP image smaller than 5 MB.')
+        setBusy('')
+        return
+      }
+      const extension = imageFile.type === 'image/jpeg' ? 'jpg' : imageFile.type.split('/')[1]
+      const imagePath = `${Date.now()}-${Math.random().toString(36).slice(2)}.${extension}`
+      const { error: uploadError } = await supabase.storage.from('product-images').upload(imagePath, imageFile, { contentType: imageFile.type, upsert: false })
+      if (uploadError) {
+        setMessage('Image upload failed: ' + uploadError.message)
+        setBusy('')
+        return
+      }
+      imageUrl = supabase.storage.from('product-images').getPublicUrl(imagePath).data.publicUrl
+    }
     const { error } = await supabase.from('products').insert({
       name: form.name.trim(), slug, price: Number(form.price), unit: form.unit.trim(),
       stock_quantity: Number(form.stock_quantity), category_id: form.category_id || null,
-      description: form.description.trim() || null, is_active: true,
+      description: form.description.trim() || null, image_url: imageUrl, is_active: true,
     })
     if (error) setMessage(error.message)
     else {
       setForm({ name: '', price: '', unit: 'piece', stock_quantity: '0', category_id: '', description: '' })
+      setImageFile(null)
       setMessage('Product added to the catalogue.')
       await loadDashboard()
     }
@@ -139,13 +158,15 @@ export default function AdminPanel() {
               <label>Product name<input required value={form.name} onChange={e => setForm({...form,name:e.target.value})} /></label>
               <div className="admin-form-row"><label>Price (₹)<input required type="number" min="0.01" step="0.01" value={form.price} onChange={e => setForm({...form,price:e.target.value})} /></label><label>Stock<input required type="number" min="0" step="1" value={form.stock_quantity} onChange={e => setForm({...form,stock_quantity:e.target.value})} /></label></div>
               <div className="admin-form-row"><label>Unit<input required value={form.unit} onChange={e => setForm({...form,unit:e.target.value})} placeholder="500 g" /></label><label>Category<select value={form.category_id} onChange={e => setForm({...form,category_id:e.target.value})}><option value="">Choose category</option>{categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label></div>
+              <label>Product photo (JPG, PNG or WebP · max 5 MB)<input type="file" accept="image/jpeg,image/png,image/webp" onChange={e => setImageFile(e.target.files?.[0] || null)} /></label>
+              {imageFile && <small className="admin-footnote">Selected: {imageFile.name}</small>}
               <label>Description<textarea rows="3" value={form.description} onChange={e => setForm({...form,description:e.target.value})} /></label>
               <button className="checkout-button" disabled={busy === 'product'}>{busy === 'product' ? 'Saving…' : 'Add product'}</button>
             </form>
           </div>
           <div className="admin-card">
             <div className="admin-card-heading"><h3>Product catalogue</h3><span>{products.length} total</span></div>
-            <div className="admin-product-list">{products.map(product => <div className="admin-product-row" key={product.id}><div><strong>{product.name}</strong><small>{money(product.price)} / {product.unit} · Stock {product.stock_quantity}</small></div><button disabled={busy === product.id} className={product.is_active ? 'status-toggle active' : 'status-toggle'} onClick={() => toggleProduct(product)}>{product.is_active ? 'Active' : 'Hidden'}</button></div>)}</div>
+            <div className="admin-product-list">{products.map(product => <div className="admin-product-row" key={product.id}>{product.image_url && <img className="admin-product-thumb" src={product.image_url} alt="" />}<div><strong>{product.name}</strong><small>{money(product.price)} / {product.unit} · Stock {product.stock_quantity}</small></div><button disabled={busy === product.id} className={product.is_active ? 'status-toggle active' : 'status-toggle'} onClick={() => toggleProduct(product)}>{product.is_active ? 'Active' : 'Hidden'}</button></div>)}</div>
           </div>
         </div>
       </div>
