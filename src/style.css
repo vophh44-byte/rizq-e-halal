@@ -85,3 +85,9 @@ button{font-family:inherit}.cart-pill{cursor:pointer;background:transparent;colo
 .catalog-search input{width:min(260px,65vw);border:1px solid #dfe4d9;background:#fff;padding:11px 13px;font:inherit;font-size:11px;color:#243e30;outline:none}
 .catalog-search input:focus{border-color:#7e9a7e}
 @media(max-width:700px){.catalogue-tools{align-items:stretch;gap:0}.catalogue-tools .filters{margin:24px 0 10px}.catalog-search{margin:10px 0 20px;justify-content:space-between}.catalog-search input{flex:1;min-width:0}}
+
+
+.admin-product-thumb{width:48px;height:48px;object-fit:cover;border-radius:6px;flex:0 0 48px}
+.admin-product-row{display:flex;align-items:center;gap:12px}
+.admin-product-row>div{flex:1;min-width:0}
+.admin-product-form input[type=file]{width:100%;padding:9px;border:1px dashed #cbd5c8;background:#fbfcfa;font-size:12px}
