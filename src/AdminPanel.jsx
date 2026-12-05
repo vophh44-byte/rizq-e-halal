@@ -12,13 +12,15 @@ export default function AdminPanel() {
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState('')
   const [form, setForm] = useState({ name: '', price: '', unit: 'piece', stock_quantity: '0', category_id: '', description: '' })
+  const [delivery, setDelivery] = useState({ delivery_enabled: false, delivery_fee: '0', minimum_order_amount: '0', delivery_note: 'Delivery availability and charges are confirmed by the store team.' })
 
   async function loadDashboard() {
     setLoading(true)
-    const [orderResult, productResult, categoryResult] = await Promise.all([
+    const [orderResult, productResult, categoryResult, deliveryResult] = await Promise.all([
       supabase.from('orders').select('id,order_number,user_id,shipping_address,subtotal,delivery_fee,total,status,payment_status,created_at,order_items(product_name,unit_price,quantity,line_total)').order('created_at', { ascending: false }).limit(100),
       supabase.from('products').select('id,name,price,unit,stock_quantity,is_active').order('created_at', { ascending: false }),
       supabase.from('categories').select('id,name').eq('is_active', true).order('sort_order'),
+      supabase.from('store_settings').select('delivery_enabled,delivery_fee,minimum_order_amount,delivery_note').eq('id', true).maybeSingle(),
     ])
     if (orderResult.error) setMessage('Orders: ' + orderResult.error.message)
     else setOrders(orderResult.data || [])
@@ -40,6 +42,27 @@ export default function AdminPanel() {
       setOrders(current => current.map(order => order.id === orderId ? { ...order, status } : order))
       setMessage('Order status updated.')
     }
+    setBusy('')
+  }
+
+  async function saveDelivery(event) {
+    event.preventDefault()
+    setBusy('delivery')
+    setMessage('')
+    const fee = Number(delivery.delivery_fee)
+    const minimum = Number(delivery.minimum_order_amount)
+    if (!Number.isFinite(fee) || fee < 0 || !Number.isFinite(minimum) || minimum < 0) {
+      setMessage('Enter valid non-negative delivery and minimum order amounts.')
+      setBusy('')
+      return
+    }
+    const { error } = await supabase.from('store_settings').update({
+      delivery_enabled: delivery.delivery_enabled, delivery_fee: fee, minimum_order_amount: minimum,
+      delivery_note: delivery.delivery_note.trim() || 'Delivery availability and charges are confirmed by the store team.',
+      updated_at: new Date().toISOString(),
+    }).eq('id', true)
+    if (error) setMessage(error.message)
+    else setMessage(delivery.delivery_enabled ? 'Delivery settings saved. Online ordering is enabled.' : 'Delivery settings saved. Online ordering remains paused.')
     setBusy('')
   }
 
@@ -97,6 +120,19 @@ export default function AdminPanel() {
           </div>}
         </div>
         <div className="admin-side">
+          <div className="admin-card">
+            <div className="admin-card-heading"><h3>Delivery settings</h3><span>{delivery.delivery_enabled ? 'Enabled' : 'Paused'}</span></div>
+            <form className="admin-product-form" onSubmit={saveDelivery}>
+              <label className="delivery-toggle-label"><input type="checkbox" checked={delivery.delivery_enabled} onChange={e => setDelivery({...delivery,delivery_enabled:e.target.checked})} /> Accept online orders</label>
+              <div className="admin-form-row">
+                <label>Delivery fee (₹)<input type="number" min="0" step="0.01" required value={delivery.delivery_fee} onChange={e => setDelivery({...delivery,delivery_fee:e.target.value})} /></label>
+                <label>Minimum order (₹)<input type="number" min="0" step="0.01" required value={delivery.minimum_order_amount} onChange={e => setDelivery({...delivery,minimum_order_amount:e.target.value})} /></label>
+              </div>
+              <label>Delivery note<textarea rows="2" value={delivery.delivery_note} onChange={e => setDelivery({...delivery,delivery_note:e.target.value})} /></label>
+              <p className="admin-footnote">Keep ordering paused until service area, charges and fulfilment are confirmed.</p>
+              <button className="checkout-button" disabled={busy === 'delivery'}>{busy === 'delivery' ? 'Saving…' : 'Save delivery settings'}</button>
+            </form>
+          </div>
           <div className="admin-card">
             <div className="admin-card-heading"><h3>Add a product</h3></div>
             <form className="admin-product-form" onSubmit={addProduct}>
